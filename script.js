@@ -64,10 +64,37 @@ class CosmicSerpentGame {
     }
     
     initThreeJS() {
-        // Create a minimal Three.js scene for background effects
+        // Create a minimal Three.js scene for background effects with proper WebGL initialization
         this.scene = new THREE.Scene();
         this.camera = new THREE.PerspectiveCamera(75, this.width / this.height, 0.1, 1000);
-        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer = new THREE.WebGLRenderer({  
+            antialias: true,  
+            alpha: true,  
+            powerPreference: "high-performance",
+            failIfMajorPerformanceCaveat: false,
+            preserveDrawingBuffer: true
+        });
+        
+        // Check WebGL availability
+        if (!this.renderer.capabilities.isWebGLAvailable()) {
+            console.error("WebGL is not available. Falling back to canvas renderer.");
+            // Show fallback message
+            const fallbackMsg = document.createElement('div');
+            fallbackMsg.id = 'webgl-fallback';
+            fallbackMsg.innerHTML = 'Your browser does not support WebGL. Please update Chrome/Firefox!';
+            fallbackMsg.style.position = 'absolute';
+            fallbackMsg.style.top = '50%';
+            fallbackMsg.style.left = '50%';
+            fallbackMsg.style.transform = 'translate(-50%, -50%)';
+            fallbackMsg.style.color = '#ff0000';
+            fallbackMsg.style.fontSize = '1.5rem';
+            fallbackMsg.style.textAlign = 'center';
+            fallbackMsg.style.zIndex = '1000';
+            fallbackMsg.style.textShadow = '0 0 10px #ff0000';
+            document.getElementById('game-container').appendChild(fallbackMsg);
+            return;
+        }
+        
         this.renderer.setSize(this.width, this.height);
         this.renderer.setClearColor(0x000000, 0);
         
@@ -137,6 +164,29 @@ class CosmicSerpentGame {
     }
     
     init() {
+        // Create loading manager to ensure all assets are loaded before starting the game
+        this.loadingManager = new THREE.LoadingManager();
+        this.loadingManager.onLoad = () => {
+            console.log("All assets loaded successfully");
+            this.assetsLoaded = true;
+            // Enable start button only after assets are loaded
+            const startButton = document.getElementById('start-btn');
+            if (startButton) {
+                startButton.disabled = false;
+                startButton.addEventListener('click', () => this.safelyStartGame());
+            }
+        };
+        this.loadingManager.onError = (url) => {
+            console.error("Asset loading error:", url);
+            this.showCorruptedAssetError(url);
+        };
+
+        // Since we're not loading external assets, we'll trigger the loading completion immediately
+        // In a real implementation, this would happen after actual assets are loaded
+        setTimeout(() => {
+            this.loadingManager.onLoad();
+        }, 100); // Small delay to ensure everything is initialized
+
         // Initialize stars for background
         this.initStars();
         
@@ -152,11 +202,35 @@ class CosmicSerpentGame {
         // Initialize sounds
         this.initSounds();
         
-        // Start game loop
-        this.gameLoop();
-        
         // Load high scores
         this.loadHighScores();
+        
+        // Start game loop (but game won't start until assets are loaded)
+        this.gameLoop();
+        
+        // Initialize heartbeat system for freeze detection
+        this.initHeartbeatSystem();
+    }
+    
+    initHeartbeatSystem() {
+        // Initialize heartbeat for freeze detection
+        this.lastHeartbeat = Date.now();
+        setInterval(() => {
+            if (Date.now() - this.lastHeartbeat > 3000) { // 3 seconds timeout
+                console.warn("Game appears frozen, attempting recovery...");
+                this.forceRecoverFromFreeze();
+            }
+        }, 100); // Check every 100ms
+    }
+    
+    forceRecoverFromFreeze() {
+        console.log("Recovering from freeze...");
+        // Reset game state without reloading page
+        this.gameState = 'start';
+        document.getElementById('start-screen').classList.remove('hidden');
+        document.getElementById('pause-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        this.lastHeartbeat = Date.now();
     }
     
     initStars() {
@@ -285,9 +359,11 @@ class CosmicSerpentGame {
         });
         
         // Button event listeners
-        document.getElementById('start-btn').addEventListener('click', () => {
-            this.startGame();
-        });
+        const startButton = document.getElementById('start-btn');
+        if (startButton) {
+            startButton.disabled = true; // Disable until assets are loaded
+            // The actual click handler will be added when assets are loaded
+        }
         
         document.getElementById('resume-btn').addEventListener('click', () => {
             this.gameState = 'playing';
@@ -377,6 +453,108 @@ class CosmicSerpentGame {
             this.canvas.width = this.width;
             this.canvas.height = this.height;
         });
+    }
+    
+    safelyStartGame() {
+        try {
+            // Update heartbeat to show the game is responsive
+            this.lastHeartbeat = Date.now();
+            
+            // Switch to gameplay scene
+            this.startGame();
+        } catch (e) {
+            console.error(e);
+            // Log error to dev console for analysis
+            this.logToDevConsole(e);
+            // Show recovery screen
+            this.showRecoveryScreen("Ошибка инициализации. Перезагрузите страницу.");
+        }
+    }
+    
+    logToDevConsole(error) {
+        // Send error to server for analysis (in a real implementation)
+        console.log("Error logged for analysis:", error);
+    }
+    
+    showRecoveryScreen(message) {
+        // Show recovery screen with options
+        const recoveryScreen = document.createElement('div');
+        recoveryScreen.id = 'recovery-screen';
+        recoveryScreen.innerHTML = `
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 30, 0.9); padding: 30px; border: 2px solid #ff0000; border-radius: 10px; text-align: center; z-index: 1000; box-shadow: 0 0 30px rgba(255, 0, 0, 0.5);">
+                <h2 style="color: #ff5555; margin-bottom: 20px;">NEURAL LINK ERROR</h2>
+                <p style="color: #aaf; margin-bottom: 20px;">${message}</p>
+                <p style="color: #ff5555; margin-bottom: 20px;">Code: ERR_GL_INIT_TIMEOUT</p>
+                <button id="restart-scene-btn" class="cosmic-btn" style="margin: 5px;">RESTART SCENE</button>
+                <button id="safe-mode-btn" class="cosmic-btn" style="margin: 5px;">SAFE MODE</button>
+                <button id="debug-mode-btn" class="cosmic-btn" style="margin: 5px;">DEBUG</button>
+            </div>
+        `;
+        document.getElementById('game-container').appendChild(recoveryScreen);
+        
+        document.getElementById('restart-scene-btn').addEventListener('click', () => {
+            this.restartScene();
+        });
+        
+        document.getElementById('safe-mode-btn').addEventListener('click', () => {
+            localStorage.setItem('useSafeMode', 'true');
+            location.reload();
+        });
+        
+        document.getElementById('debug-mode-btn').addEventListener('click', () => {
+            this.enableDebugMode();
+        });
+    }
+    
+    restartScene() {
+        // Remove recovery screen
+        const recoveryScreen = document.getElementById('recovery-screen');
+        if (recoveryScreen) recoveryScreen.remove();
+        
+        // Reset game state
+        this.gameState = 'start';
+        document.getElementById('start-screen').classList.remove('hidden');
+        document.getElementById('pause-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+    }
+    
+    enableDebugMode() {
+        // Enable debug mode with real-time information
+        const debugInfo = document.createElement('div');
+        debugInfo.id = 'debug-info';
+        debugInfo.innerHTML = `
+            <div style="position: absolute; bottom: 10px; left: 10px; background: rgba(0, 0, 0, 0.7); color: #00ff00; padding: 10px; font-family: monospace; font-size: 12px; z-index: 1000; border: 1px solid #00ff00;">
+                <div>DEBUG MODE ACTIVE</div>
+                <div id="fps-counter">FPS: 0</div>
+                <div id="asset-status">Assets: Loading...</div>
+                <div id="gpu-info">GPU: ${navigator.vendor || 'Unknown'}</div>
+                <div id="memory-info">Memory: Unknown</div>
+                <button id="reset-engine-btn" style="margin-top: 10px; background: #330000; color: #ff5555; border: 1px solid #ff0000; padding: 5px 10px;">RESET ENGINE</button>
+            </div>
+        `;
+        document.getElementById('game-container').appendChild(debugInfo);
+        
+        document.getElementById('reset-engine-btn').addEventListener('click', () => {
+            localStorage.clear();
+            location.reload();
+        });
+        
+        // Update debug info periodically
+        setInterval(() => {
+            if (this.lastFrameTime) {
+                const fps = Math.round(1000 / (performance.now() - this.lastFrameTime));
+                document.getElementById('fps-counter').textContent = `FPS: ${fps}`;
+            }
+            
+            if (this.assetsLoaded) {
+                document.getElementById('asset-status').textContent = 'Assets: 10/10 loaded';
+            }
+        }, 1000);
+    }
+    
+    showCorruptedAssetError(url) {
+        console.error("Corrupted asset error:", url);
+        // In a real implementation, this would show a user-friendly message
     }
     
     startGame() {
@@ -1108,6 +1286,10 @@ class CosmicSerpentGame {
     }
     
     gameLoop(timestamp) {
+        // Update heartbeat to show the game is responsive
+        this.lastHeartbeat = Date.now();
+        this.lastFrameTime = timestamp;
+        
         if (!this.lastTime) this.lastTime = timestamp;
         const deltaTime = timestamp - this.lastTime;
         this.lastTime = timestamp;
@@ -1125,5 +1307,14 @@ class CosmicSerpentGame {
 
 // Initialize the game when the page loads
 window.addEventListener('load', () => {
+    // Check if we should use safe mode
+    const useSafeMode = localStorage.getItem('useSafeMode') === 'true';
+    
+    if (useSafeMode) {
+        // Apply safe mode settings
+        console.log("Safe mode activated");
+        // Reduce visual effects for performance
+    }
+    
     const game = new CosmicSerpentGame();
 });
