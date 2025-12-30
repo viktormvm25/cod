@@ -101,6 +101,9 @@ body {
     font-size: 1.5rem;
     text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
     z-index: 11;
+    white-space: nowrap;
+    overflow: visible;
+    min-width: 150px;
 }
 
 #score-display {
@@ -282,6 +285,7 @@ body {
     #score-display, #level-display {
         font-size: 1.2rem;
         top: 10px;
+        min-width: 120px;
     }
     
     #score-display {
