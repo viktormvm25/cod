@@ -173,15 +173,29 @@ class CosmicSerpentGame {
     }
     
     initSnake() {
-        // Initialize snake in the center of the screen
-        const startX = Math.floor(this.width / 2 / this.gridSize) * this.gridSize;
-        const startY = Math.floor(this.height / 2 / this.gridSize) * this.gridSize;
+        // Initialize snake in the center of the screen with physics-based movement
+        const startX = this.width / 2;
+        const startY = this.height / 2;
         
-        this.snake = [
-            { x: startX, y: startY },
-            { x: startX - this.gridSize, y: startY },
-            { x: startX - this.gridSize * 2, y: startY }
-        ];
+        // Initialize snake with circular segments and physics properties
+        this.snake = [];
+        const initialLength = 10;
+        for (let i = 0; i < initialLength; i++) {
+            this.snake.push({
+                x: startX - i * 15, // 15px spacing between segments
+                y: startY,
+                radius: 10 - i * 0.2, // Slightly smaller towards tail
+                angle: 0,
+                targetX: startX - i * 15,
+                targetY: startY
+            });
+        }
+        
+        // Set initial movement direction (radians)
+        this.snakeAngle = 0;
+        this.targetAngle = 0;
+        this.snakeSpeed = 120; // pixels per second
+        this.turnSpeed = 5 * Math.PI / 180; // 5 degrees per frame at 60fps
     }
     
     placeApple() {
@@ -236,29 +250,36 @@ class CosmicSerpentGame {
     }
     
     setupEventListeners() {
-        // Keyboard controls
+        // Keyboard controls - now using angles for physics-based movement
         document.addEventListener('keydown', (e) => {
             switch(e.key) {
                 case 'ArrowUp':
-                    if (this.direction.y === 0) this.nextDirection = { x: 0, y: -1 };
+                case 'w':
+                case 'W':
+                    this.targetAngle = -Math.PI / 2; // 270 degrees (up)
                     break;
                 case 'ArrowDown':
-                    if (this.direction.y === 0) this.nextDirection = { x: 0, y: 1 };
+                case 's':
+                case 'S':
+                    this.targetAngle = Math.PI / 2; // 90 degrees (down)
                     break;
                 case 'ArrowLeft':
-                    if (this.direction.x === 0) this.nextDirection = { x: -1, y: 0 };
+                case 'a':
+                case 'A':
+                    this.targetAngle = Math.PI; // 180 degrees (left)
                     break;
                 case 'ArrowRight':
-                    if (this.direction.x === 0) this.nextDirection = { x: 1, y: 0 };
+                case 'd':
+                case 'D':
+                    this.targetAngle = 0; // 0 degrees (right)
                     break;
                 case ' ':
-                    if (this.gameState === 'playing') {
-                        this.gameState = 'paused';
-                        document.getElementById('pause-screen').classList.remove('hidden');
-                    } else if (this.gameState === 'paused') {
-                        this.gameState = 'playing';
-                        document.getElementById('pause-screen').classList.add('hidden');
-                    }
+                    // 180-degree turn on spacebar
+                    this.targetAngle = (this.snakeAngle + Math.PI) % (2 * Math.PI);
+                    break;
+                case 'Shift':
+                    // 180-degree turn on shift
+                    this.targetAngle = (this.snakeAngle + Math.PI) % (2 * Math.PI);
                     break;
             }
         });
@@ -330,6 +351,25 @@ class CosmicSerpentGame {
             e.preventDefault();
         });
         
+        // Mouse movement controls for more intuitive control
+        this.canvas.addEventListener('mousemove', (e) => {
+            if (this.gameState !== 'playing') return;
+            
+            // Calculate position relative to canvas
+            const rect = this.canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            // Calculate angle from snake head to mouse position
+            const head = this.snake[0];
+            const dx = mouseX - head.x;
+            const dy = mouseY - head.y;
+            const angleToMouse = Math.atan2(dy, dx);
+            
+            // Set target angle to point towards mouse
+            this.targetAngle = angleToMouse;
+        });
+        
         // Window resize
         window.addEventListener('resize', () => {
             this.width = window.innerWidth;
@@ -361,81 +401,70 @@ class CosmicSerpentGame {
         this.placeApple();
     }
     
-    update() {
+    update(currentTime) {
         if (this.gameState !== 'playing') return;
         
-        // Update direction
-        this.direction = { ...this.nextDirection };
+        // Calculate delta time for smooth movement
+        if (!this.lastTime) this.lastTime = currentTime;
+        const deltaTime = (currentTime - this.lastTime) / 1000; // Convert to seconds
+        this.lastTime = currentTime;
         
-        // Move snake at appropriate interval (not every frame for game feel)
-        if (!this.moveCounter) this.moveCounter = 0;
-        this.moveCounter++;
+        // Update direction with smooth turning
+        this.updateDirection(deltaTime);
         
-        // Calculate movement speed based on level
-        const moveInterval = Math.max(5, 15 - this.level); // Faster as level increases
+        // Update snake physics
+        this.updateSnakePhysics(deltaTime);
         
-        if (this.moveCounter >= moveInterval) {
-            this.moveCounter = 0;
+        // Check for collision with apple
+        const head = this.snake[0];
+        const dx = head.x - this.apple.x;
+        const dy = head.y - this.apple.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const collisionDistance = head.radius + 10; // Apple radius is 10
+        
+        if (distance < collisionDistance) {
+            // Eat apple
+            this.score += this.cometMode ? 50 : 10; // Extra points in comet mode
+            this.applesEaten++;
             
-            // Save current head position for trail
-            const head = { ...this.snake[0] };
+            // Activate comet mode after 5 apples
+            if (this.applesEaten >= 5) {
+                this.activateCometMode();
+                this.applesEaten = 0; // Reset counter
+            }
             
-            // Move snake
-            const newHead = {
-                x: head.x + this.direction.x * this.gridSize,
-                y: head.y + this.direction.y * this.gridSize
-            };
+            // Increase level every 100 points
+            if (this.score > 0 && this.score % 100 === 0) {
+                this.level++;
+                this.updateScore();
+                this.playSound('levelUp');
+            }
             
-            // Add to trail
-            this.snakeTrail.unshift({
-                x: head.x,
-                y: head.y,
-                life: 20
+            this.updateScore();
+            this.placeApple();
+            
+            // Add a new segment to the snake
+            const tail = this.snake[this.snake.length - 1];
+            this.snake.push({
+                x: tail.x,
+                y: tail.y,
+                radius: Math.max(5, tail.radius * 0.98), // Slightly smaller but with minimum size
+                angle: tail.angle,
+                targetX: tail.x,
+                targetY: tail.y
             });
             
-            // Remove old trail segments
-            this.snakeTrail = this.snakeTrail.filter(segment => segment.life > 0);
-            this.snakeTrail.forEach(segment => segment.life--);
+            // Add particles for apple collection
+            this.createCollectionParticles(head.x, head.y);
             
-            // Add new head
-            this.snake.unshift(newHead);
-            
-            // Check for collision with apple
-            if (newHead.x === this.apple.x && newHead.y === this.apple.y) {
-                // Eat apple
-                this.score += this.cometMode ? 5 : 1; // Extra points in comet mode
-                this.applesEaten++;
-                
-                // Activate comet mode after 5 apples
-                if (this.applesEaten % 5 === 0) {
-                    this.activateCometMode();
-                }
-                
-                // Increase level every 10 apples
-                if (this.score > 0 && this.score % 10 === 0) {
-                    this.level++;
-                    this.updateScore();
-                    this.playSound('levelUp');
-                }
-                
-                this.updateScore();
-                this.placeApple();
-                
-                // Add particles for apple collection
-                this.createCollectionParticles(newHead.x, newHead.y);
-                
-                // Play sound effect
-                this.playSound('eat');
-            } else {
-                // Remove tail if no apple eaten
-                this.snake.pop();
-            }
-            
-            // Check for collisions
-            if (this.checkCollision()) {
-                this.gameOver();
-                return;
-            }
+            // Play sound effect
+            this.playSound('eat');
+        }
+        
+        // Check for collisions
+        if (this.checkCollision()) {
+            this.gameOver();
+            return;
         }
         
         // Update particles
@@ -450,17 +479,72 @@ class CosmicSerpentGame {
         }
     }
     
+    updateDirection(deltaTime) {
+        // Smoothly change direction toward target angle
+        let angleDiff = this.targetAngle - this.snakeAngle;
+        // Normalize angle difference to [-PI, PI]
+        while (angleDiff > Math.PI) angleDiff -= 2 * Math.PI;
+        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
+        
+        // Rotate at a fixed rate (turnSpeed per frame adjusted for actual frame rate)
+        const maxTurn = this.turnSpeed * 60 * deltaTime; // Adjust for actual frame rate
+        if (Math.abs(angleDiff) > maxTurn) {
+            this.snakeAngle += angleDiff > 0 ? maxTurn : -maxTurn;
+        } else {
+            this.snakeAngle = this.targetAngle;
+        }
+        
+        // Normalize snakeAngle to [0, 2PI]
+        while (this.snakeAngle < 0) this.snakeAngle += 2 * Math.PI;
+        while (this.snakeAngle >= 2 * Math.PI) this.snakeAngle -= 2 * Math.PI;
+    }
+    
+    updateSnakePhysics(deltaTime) {
+        // Move head based on current angle
+        const head = this.snake[0];
+        const moveDistance = this.snakeSpeed * deltaTime;
+        head.x += Math.cos(this.snakeAngle) * moveDistance;
+        head.y += Math.sin(this.snakeAngle) * moveDistance;
+        head.angle = this.snakeAngle;
+        
+        // Update body segments using a follow-the-leader approach with physics
+        for (let i = 1; i < this.snake.length; i++) {
+            const segment = this.snake[i];
+            const prevSegment = this.snake[i-1];
+            
+            // Calculate desired position (following the previous segment)
+            const dx = prevSegment.x - segment.x;
+            const dy = prevSegment.y - segment.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const segmentDistance = 15; // Distance between segments (was 15px in init)
+            
+            if (distance > segmentDistance) {
+                // Move towards the previous segment with some easing
+                const ratio = segmentDistance / distance;
+                const targetX = prevSegment.x - dx * ratio;
+                const targetY = prevSegment.y - dy * ratio;
+                
+                // Apply easing for smooth movement
+                segment.x += (targetX - segment.x) * 0.3;
+                segment.y += (targetY - segment.y) * 0.3;
+            }
+            
+            // Update segment angle to follow the direction
+            segment.angle = Math.atan2(dy, dx);
+        }
+    }
+    
     activateCometMode() {
         this.cometMode = true;
-        this.cometModeTimer = 300; // 5 seconds at 60fps
+        this.cometModeTimer = 1200; // 20 seconds at 60fps (20 * 60)
         
         // Add special particles
         for (let i = 0; i < 50; i++) {
             // Create PixiJS particle
             const particle = new PIXI.Graphics();
             const size = Math.random() * 4 + 2;
-            const hue = Math.random() * 60 + 180;
-            const color = PIXI.utils.rgb2hex([Math.random(), 1, 0.7]);
+            const hue = Math.random() * 60 + 280; // Purple to blue range
+            const color = PIXI.utils.rgb2hex([Math.random(), 1, 0.7]); // HSL to RGB conversion
             
             particle.beginFill(color);
             particle.drawCircle(0, 0, size);
@@ -471,8 +555,8 @@ class CosmicSerpentGame {
             particle.alpha = 1;
             particle.speedX = (Math.random() - 0.5) * 4;
             particle.speedY = (Math.random() - 0.5) * 4;
-            particle.life = 90;
-            particle.maxLife = 90;
+            particle.life = 60;
+            particle.maxLife = 60;
             
             this.particleContainer.addChild(particle);
         }
@@ -481,14 +565,32 @@ class CosmicSerpentGame {
     checkCollision() {
         const head = this.snake[0];
         
-        // Wall collision
-        if (head.x < 0 || head.x >= this.width || head.y < 0 || head.y >= this.height) {
-            return true;
+        // Calculate boundary dimensions (85% of screen with 7.5% offset on each side)
+        const boundaryOffsetX = this.width * 0.075;
+        const boundaryOffsetY = this.height * 0.075;
+        const boundaryWidth = this.width * 0.85;
+        const boundaryHeight = this.height * 0.85;
+        
+        // Boundary collision with warning when approaching
+        if (head.x < boundaryOffsetX + 20 || head.x > boundaryOffsetX + boundaryWidth - 20 || 
+            head.y < boundaryOffsetY + 20 || head.y > boundaryOffsetY + boundaryHeight - 20) {
+            
+            // Check if actually outside the boundary
+            if (head.x < boundaryOffsetX || head.x > boundaryOffsetX + boundaryWidth || 
+                head.y < boundaryOffsetY || head.y > boundaryOffsetY + boundaryHeight) {
+                return true;
+            }
         }
         
-        // Self collision
-        for (let i = 1; i < this.snake.length; i++) {
-            if (head.x === this.snake[i].x && head.y === this.snake[i].y) {
+        // Self collision (skip first few segments to avoid false collisions)
+        for (let i = 4; i < this.snake.length; i++) {
+            const segment = this.snake[i];
+            const dx = head.x - segment.x;
+            const dy = head.y - segment.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const collisionDistance = head.radius + segment.radius;
+            
+            if (distance < collisionDistance) {
                 return true;
             }
         }
@@ -660,6 +762,9 @@ class CosmicSerpentGame {
         this.drawStars();
         
         if (this.gameState === 'playing' || this.gameState === 'paused') {
+            // Draw neon boundaries
+            this.drawBoundaries();
+            
             // Draw snake trail
             this.drawSnakeTrail();
             
@@ -747,150 +852,137 @@ class CosmicSerpentGame {
             // Head is different from body
             if (index === 0) {
                 // Draw head with 3D effect and holographic texture
-                this.drawSnakeHead(segment.x, segment.y);
+                this.drawSnakeHead(segment.x, segment.y, segment.radius, segment.angle);
             } else {
                 // Draw body segment with holographic texture
-                this.drawSnakeSegment(segment.x, segment.y, index);
+                this.drawSnakeSegment(segment.x, segment.y, index, segment.radius);
             }
         });
     }
     
-    drawSnakeHead(x, y) {
+    drawSnakeHead(x, y, radius, angle) {
         // Create gradient for head with more vibrant cosmic colors
         const gradient = this.ctx.createRadialGradient(
-            x + this.gridSize / 2, y + this.gridSize / 2, 0,
-            x + this.gridSize / 2, y + this.gridSize / 2, this.gridSize
+            x, y, 0,
+            x, y, radius
         );
         
         // Different color based on comet mode
         if (this.cometMode) {
-            gradient.addColorStop(0, '#ff00ff');
-            gradient.addColorStop(0.5, '#ff0080');
-            gradient.addColorStop(1, '#800080');
+            gradient.addColorStop(0, '#ff00f7');
+            gradient.addColorStop(0.5, '#7b2cff');
+            gradient.addColorStop(1, '#4a0080');
         } else {
-            gradient.addColorStop(0, '#00ffff');
-            gradient.addColorStop(0.5, '#00aaff');
-            gradient.addColorStop(1, '#008080');
+            gradient.addColorStop(0, '#00f3ff');
+            gradient.addColorStop(0.5, '#0088cc');
+            gradient.addColorStop(1, '#005599');
         }
         
-        // Draw head with rounded corners
+        // Draw head as a circle
         this.ctx.fillStyle = gradient;
         this.ctx.beginPath();
-        this.ctx.roundRect(x, y, this.gridSize, this.gridSize, 5);
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Add multiple glow effects
-        this.ctx.shadowColor = this.cometMode ? '#ff00ff' : '#00ffff';
+        this.ctx.shadowColor = this.cometMode ? '#ff00f7' : '#00f3ff';
         this.ctx.shadowBlur = 20;
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Inner glow
         this.ctx.shadowBlur = 10;
         this.ctx.shadowColor = this.cometMode ? '#ff80ff' : '#80ffff';
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         this.ctx.shadowBlur = 0;
         
-        // Draw eyes with glow
-        const eyeSize = this.gridSize / 5;
+        // Draw eyes with direction-based positioning
+        const eyeOffsetX = Math.cos(angle) * radius * 0.5;
+        const eyeOffsetY = Math.sin(angle) * radius * 0.5;
         
-        // Determine eye positions based on direction
-        let leftEyeX, leftEyeY, rightEyeX, rightEyeY;
+        // Position eyes based on angle
+        const leftEyeX = x + eyeOffsetX * 0.7 - Math.cos(angle + Math.PI/2) * radius * 0.3;
+        const leftEyeY = y + eyeOffsetY * 0.7 - Math.sin(angle + Math.PI/2) * radius * 0.3;
         
-        switch(true) {
-            case this.direction.x === 1: // Moving right
-                leftEyeX = x + this.gridSize * 0.7;
-                leftEyeY = y + this.gridSize * 0.3;
-                rightEyeX = x + this.gridSize * 0.7;
-                rightEyeY = y + this.gridSize * 0.7;
-                break;
-            case this.direction.x === -1: // Moving left
-                leftEyeX = x + this.gridSize * 0.3;
-                leftEyeY = y + this.gridSize * 0.3;
-                rightEyeX = x + this.gridSize * 0.3;
-                rightEyeY = y + this.gridSize * 0.7;
-                break;
-            case this.direction.y === 1: // Moving down
-                leftEyeX = x + this.gridSize * 0.3;
-                leftEyeY = y + this.gridSize * 0.7;
-                rightEyeX = x + this.gridSize * 0.7;
-                rightEyeY = y + this.gridSize * 0.7;
-                break;
-            case this.direction.y === -1: // Moving up
-                leftEyeX = x + this.gridSize * 0.3;
-                leftEyeY = y + this.gridSize * 0.3;
-                rightEyeX = x + this.gridSize * 0.7;
-                rightEyeY = y + this.gridSize * 0.3;
-                break;
-        }
+        const rightEyeX = x + eyeOffsetX * 0.7 - Math.cos(angle - Math.PI/2) * radius * 0.3;
+        const rightEyeY = y + eyeOffsetY * 0.7 - Math.sin(angle - Math.PI/2) * radius * 0.3;
         
         // Draw eye whites with glow
         this.ctx.shadowColor = '#ffffff';
         this.ctx.shadowBlur = 5;
         this.ctx.fillStyle = '#ffffff';
         this.ctx.beginPath();
-        this.ctx.arc(leftEyeX, leftEyeY, eyeSize * 0.8, 0, Math.PI * 2);
+        this.ctx.arc(leftEyeX, leftEyeY, radius * 0.2, 0, Math.PI * 2);
         this.ctx.fill();
         
         this.ctx.beginPath();
-        this.ctx.arc(rightEyeX, rightEyeY, eyeSize * 0.8, 0, Math.PI * 2);
+        this.ctx.arc(rightEyeX, rightEyeY, radius * 0.2, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Draw pupils
         this.ctx.shadowBlur = 0;
         this.ctx.fillStyle = '#000';
         this.ctx.beginPath();
-        this.ctx.arc(leftEyeX, leftEyeY, eyeSize * 0.4, 0, Math.PI * 2);
+        this.ctx.arc(leftEyeX - radius * 0.05, leftEyeY - radius * 0.05, radius * 0.1, 0, Math.PI * 2);
         this.ctx.fill();
         
         this.ctx.beginPath();
-        this.ctx.arc(rightEyeX, rightEyeY, eyeSize * 0.4, 0, Math.PI * 2);
+        this.ctx.arc(rightEyeX - radius * 0.05, rightEyeY - radius * 0.05, radius * 0.1, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Add pupil highlights
         this.ctx.fillStyle = '#fff';
         this.ctx.beginPath();
-        this.ctx.arc(leftEyeX - eyeSize * 0.15, leftEyeY - eyeSize * 0.15, eyeSize * 0.15, 0, Math.PI * 2);
+        this.ctx.arc(leftEyeX - radius * 0.05, leftEyeY - radius * 0.05, radius * 0.05, 0, Math.PI * 2);
         this.ctx.fill();
         
         this.ctx.beginPath();
-        this.ctx.arc(rightEyeX - eyeSize * 0.15, rightEyeY - eyeSize * 0.15, eyeSize * 0.15, 0, Math.PI * 2);
+        this.ctx.arc(rightEyeX - radius * 0.05, rightEyeY - radius * 0.05, radius * 0.05, 0, Math.PI * 2);
         this.ctx.fill();
     }
     
-    drawSnakeSegment(x, y, index) {
-        // Create gradient for body segment with cosmic patterns
-        const gradient = this.ctx.createLinearGradient(
-            x, y, x + this.gridSize, y + this.gridSize
+    drawSnakeSegment(x, y, index, radius) {
+        // Create radial gradient for body segment with cosmic patterns
+        const gradient = this.ctx.createRadialGradient(
+            x, y, 0,
+            x, y, radius
         );
         
         // Different colors based on position in snake and comet mode
         if (this.cometMode) {
             const hue = (index * 10) % 360;
-            gradient.addColorStop(0, `hsl(${hue}, 100%, 50%)`);
+            gradient.addColorStop(0, `hsl(${hue}, 100%, 70%)`);
             gradient.addColorStop(0.5, `hsl(${(hue + 30) % 360}, 100%, 60%)`);
             gradient.addColorStop(1, `hsl(${(hue + 60) % 360}, 100%, 30%)`);
         } else {
             const hue = 180 + (index % 10) * 5; // Blue-green range
-            gradient.addColorStop(0, `hsl(${hue}, 100%, 50%)`);
+            gradient.addColorStop(0, `hsl(${hue}, 100%, 70%)`);
             gradient.addColorStop(0.5, `hsl(${(hue + 15) % 360}, 100%, 60%)`);
             gradient.addColorStop(1, `hsl(${(hue + 30) % 360}, 100%, 30%)`);
         }
         
-        // Draw segment with rounded corners
+        // Draw segment as a circle
         this.ctx.fillStyle = gradient;
         this.ctx.beginPath();
-        this.ctx.roundRect(x, y, this.gridSize, this.gridSize, 3);
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Add multiple glow effects
         this.ctx.shadowColor = this.cometMode ? '#ff00ff' : '#00ffff';
         this.ctx.shadowBlur = 15;
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         // Inner glow
         this.ctx.shadowBlur = 5;
         this.ctx.shadowColor = this.cometMode ? '#ff80ff' : '#80ffff';
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, radius, 0, Math.PI * 2);
         this.ctx.fill();
         
         this.ctx.shadowBlur = 0;
@@ -901,9 +993,9 @@ class CosmicSerpentGame {
         this.ctx.lineWidth = 1;
         this.ctx.beginPath();
         this.ctx.arc(
-            x + this.gridSize / 2, 
-            y + this.gridSize / 2, 
-            this.gridSize / 4, 
+            x, 
+            y, 
+            radius * 0.6, 
             0, 
             Math.PI * 2
         );
@@ -913,9 +1005,9 @@ class CosmicSerpentGame {
         this.ctx.globalAlpha = 0.5;
         this.ctx.beginPath();
         this.ctx.arc(
-            x + this.gridSize * 0.25, 
-            y + this.gridSize * 0.25, 
-            this.gridSize / 8, 
+            x - radius * 0.4, 
+            y - radius * 0.4, 
+            radius * 0.15, 
             0, 
             Math.PI * 2
         );
@@ -923,9 +1015,9 @@ class CosmicSerpentGame {
         
         this.ctx.beginPath();
         this.ctx.arc(
-            x + this.gridSize * 0.75, 
-            y + this.gridSize * 0.75, 
-            this.gridSize / 8, 
+            x + radius * 0.4, 
+            y + radius * 0.4, 
+            radius * 0.15, 
             0, 
             Math.PI * 2
         );
