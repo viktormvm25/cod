@@ -315,7 +315,7 @@
                 
                 // After loading is complete, redirect to main game
                 setTimeout(() => {
-                    window.location.href = 'index.html';
+                    window.location.href = 'main.html';
                 }, 1000);
             }
             updateProgress(currentProgress);
@@ -364,7 +364,7 @@
                     
                     // After loading is complete, redirect to main game
                     setTimeout(() => {
-                        window.location.href = 'index.html';
+                        window.location.href = 'main.html';
                     }, 1000);
                 }
                 updateProgress(currentProgress);
@@ -373,7 +373,7 @@
 
         function useSafeMode() {
             localStorage.setItem('useSafeMode', 'true');
-            window.location.href = 'index.html';
+            window.location.href = 'main.html';
         }
 
         function reportBug() {

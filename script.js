@@ -181,6 +181,12 @@ class CosmicSerpentGame {
             this.showCorruptedAssetError(url);
         };
 
+        // Since we're not loading external assets, we'll trigger the loading completion immediately
+        // In a real implementation, this would happen after actual assets are loaded
+        setTimeout(() => {
+            this.loadingManager.onLoad();
+        }, 100); // Small delay to ensure everything is initialized
+
         // Initialize stars for background
         this.initStars();
         

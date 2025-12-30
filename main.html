@@ -4,70 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cosmic Serpent: Neon Odyssey</title>
-    <link rel="stylesheet" href="styles.css">
+    <script>
+        // Redirect to loading screen
+        window.location.href = "loading-screen.html";
+    </script>
 </head>
 <body>
-    <div id="game-container">
-        <!-- Background stars and nebula -->
-        <div id="background"></div>
-        
-        <!-- Main game canvas -->
-        <canvas id="game-canvas"></canvas>
-        
-        <!-- UI overlay -->
-        <div id="ui-overlay">
-            <div id="score-display">SCORE: <span id="score">0</span></div>
-            <div id="level-display">LEVEL: <span id="level">1</span></div>
-            
-            <!-- Start screen -->
-            <div id="start-screen" class="screen">
-                <h1>COSMIC SERPENT: NEON ODYSSEY</h1>
-                <p>Use arrow keys or swipe to control the serpent</p>
-                <button id="start-btn" class="cosmic-btn">START MISSION</button>
-                <div id="leaderboard">
-                    <h3>TOP SCORES</h3>
-                    <ul id="scores-list"></ul>
-                </div>
-            </div>
-            
-            <!-- Pause screen -->
-            <div id="pause-screen" class="screen hidden">
-                <h2>MISSION PAUSED</h2>
-                <button id="resume-btn" class="cosmic-btn">RESUME</button>
-                <button id="settings-btn" class="cosmic-btn">SETTINGS</button>
-            </div>
-            
-            <!-- Game over screen -->
-            <div id="game-over-screen" class="screen hidden">
-                <h2>MISSION FAILED</h2>
-                <p>Final Score: <span id="final-score">0</span></p>
-                <p>Level Reached: <span id="final-level">1</span></p>
-                <button id="restart-btn" class="cosmic-btn">NEW MISSION</button>
-            </div>
-            
-            <!-- Settings screen -->
-            <div id="settings-screen" class="screen hidden">
-                <h2>NEURAL LINK SETTINGS</h2>
-                <div class="setting-item">
-                    <label for="sound-toggle">Sound Effects</label>
-                    <input type="checkbox" id="sound-toggle" checked>
-                </div>
-                <div class="setting-item">
-                    <label for="particles-toggle">Particle Effects</label>
-                    <input type="checkbox" id="particles-toggle" checked>
-                </div>
-                <button id="back-to-game-btn" class="cosmic-btn">BACK TO GAME</button>
-            </div>
-        </div>
-        
-        <!-- Particle container for effects -->
-        <div id="particles-container"></div>
-    </div>
-    
-    <!-- Include required libraries -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/6.0.4/browser/pixi.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.7.1/gsap.min.js"></script>
-    <script src="script.js"></script>
+    <p>If you are not redirected to the loading screen, please <a href="loading-screen.html">click here</a>.</p>
 </body>
 </html>
