@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sweeper - Neon Pearl Ultra Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0f2c, #1a1f4a, #0d1b33);
+            color: #e0e7ff;
+            min-height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Background particles */
+        #particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .particle {
+            position: absolute;
+            background: rgba(100, 150, 255, 0.3);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* Main container */
+        .container {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 2rem;
+        }
+
+        /* Glassmorphism panels */
+        .panel {
+            background: rgba(15, 25, 55, 0.25);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 16px;
+            border: 1px solid rgba(100, 150, 255, 0.1);
+            box-shadow: 
+                0 8px 32px rgba(0, 10, 40, 0.3),
+                0 0 20px rgba(80, 120, 255, 0.1),
+                inset 0 0 15px rgba(100, 150, 255, 0.1);
+            padding: 1.5rem;
+            margin: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .panel::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            background: linear-gradient(45deg, 
+                rgba(100, 150, 255, 0.1), 
+                rgba(150, 100, 255, 0.1), 
+                rgba(100, 200, 255, 0.1));
+            border-radius: 18px;
+            z-index: -1;
+            filter: blur(5px);
+        }
+
+        /* Title */
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+            text-align: center;
+            background: linear-gradient(45deg, #6c9bff, #a88cff, #6c9bff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 20px rgba(100, 150, 255, 0.5);
+            letter-spacing: 1px;
+        }
+
+        /* Game board */
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+            margin: 1rem auto;
+            max-width: 500px;
+            padding: 1rem;
+        }
+
+        .cell {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(145deg, #1e2a5e, #15204a);
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.2rem;
+            position: relative;
+            transition: all 0.2s ease;
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 5, 20, 0.8),
+                inset -2px -2px 8px rgba(30, 60, 150, 0.2),
+                0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .cell:hover {
+            transform: translateY(-2px);
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 5, 20, 0.8),
+                inset -2px -2px 8px rgba(30, 60, 150, 0.2),
+                0 0 15px rgba(100, 150, 255, 0.4);
+        }
+
+        .cell.revealed {
+            background: linear-gradient(145deg, #0f1a3a, #121f42);
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 0, 0, 0.3),
+                0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .cell.flagged::after {
+            content: '🚩';
+            font-size: 1.5rem;
+            animation: flagWave 2s infinite;
+        }
+
+        @keyframes flagWave {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(5deg); }
+            75% { transform: rotate(-5deg); }
+        }
+
+        /* Number colors */
+        .num-1 { color: #6c9bff; text-shadow: 0 0 8px rgba(108, 155, 255, 0.5); }
+        .num-2 { color: #6cff9b; text-shadow: 0 0 8px rgba(108, 255, 155, 0.5); }
+        .num-3 { color: #ff6c9e; text-shadow: 0 0 8px rgba(255, 108, 158, 0.5); }
+        .num-4 { color: #c46cff; text-shadow: 0 0 8px rgba(196, 108, 255, 0.5); }
+        .num-5 { color: #ffcc6c; text-shadow: 0 0 8px rgba(255, 204, 108, 0.5); }
+        .num-6 { color: #6cffdd; text-shadow: 0 0 8px rgba(108, 255, 221, 0.5); }
+        .num-7 { color: #ff8e6c; text-shadow: 0 0 8px rgba(255, 142, 108, 0.5); }
+        .num-8 { color: #a66cff; text-shadow: 0 0 8px rgba(166, 108, 255, 0.5); }
+
+        /* Mine */
+        .mine {
+            background: radial-gradient(circle, #ff4d4d, #b30000);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.6);
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin: 1rem 0;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .btn {
+            background: linear-gradient(45deg, #1e2a5e, #2a3a7a);
+            color: #e0e7ff;
+            border: none;
+            padding: 0.8rem 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 
+                0 4px 15px rgba(0, 10, 40, 0.3),
+                0 0 15px rgba(80, 120, 255, 0.2);
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, 
+                transparent, 
+                rgba(255, 255, 255, 0.2), 
+                transparent);
+            transition: left 0.5s;
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 
+                0 6px 20px rgba(0, 10, 40, 0.4),
+                0 0 25px rgba(100, 150, 255, 0.4);
+        }
+
+        .btn:hover::before {
+            left: 100%;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        /* Mode selector */
+        .mode-selector {
+            display: flex;
+            gap: 0.5rem;
+            margin: 1rem 0;
+        }
+
+        .mode-btn {
+            padding: 0.5rem 1rem;
+            background: rgba(30, 42, 94, 0.5);
+        }
+
+        .mode-btn.active {
+            background: linear-gradient(45deg, #6c9bff, #a88cff);
+            box-shadow: 0 0 15px rgba(108, 155, 255, 0.5);
+        }
+
+        /* Game status */
+        .status {
+            font-size: 1.2rem;
+            margin: 1rem 0;
+            text-align: center;
+            min-height: 2rem;
+        }
+
+        /* Ultra+ mode effects */
+        .ultra .cell {
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 5, 20, 0.8),
+                inset -2px -2px 8px rgba(30, 60, 150, 0.2),
+                0 2px 8px rgba(0, 0, 0, 0.3),
+                0 0 10px rgba(100, 150, 255, 0.3);
+        }
+
+        .ultra .panel {
+            box-shadow: 
+                0 8px 32px rgba(0, 10, 40, 0.3),
+                0 0 30px rgba(80, 120, 255, 0.2),
+                inset 0 0 20px rgba(100, 150, 255, 0.15);
+        }
+
+        .ultra .btn {
+            box-shadow: 
+                0 4px 15px rgba(0, 10, 40, 0.3),
+                0 0 20px rgba(100, 150, 255, 0.3);
+        }
+
+        .ultra .btn:hover {
+            box-shadow: 
+                0 6px 20px rgba(0, 10, 40, 0.4),
+                0 0 30px rgba(100, 150, 255, 0.5);
+        }
+
+        /* Zen mode */
+        .zen {
+            background: linear-gradient(135deg, #0a1429, #101a3a, #0a1429);
+        }
+
+        .zen .cell {
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 5, 15, 0.6),
+                inset -2px -2px 8px rgba(20, 40, 100, 0.15),
+                0 2px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .zen .panel {
+            background: rgba(10, 20, 45, 0.3);
+            box-shadow: 
+                0 8px 32px rgba(0, 5, 20, 0.4),
+                0 0 15px rgba(60, 100, 200, 0.1),
+                inset 0 0 10px rgba(80, 120, 200, 0.05);
+        }
+
+        /* Hardcore mode */
+        .hardcore {
+            background: linear-gradient(135deg, #050818, #0a0f2c, #050818);
+        }
+
+        .hardcore .cell {
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 0, 0, 0.8),
+                inset -2px -2px 8px rgba(40, 60, 150, 0.3),
+                0 2px 8px rgba(0, 0, 0, 0.5);
+        }
+
+        .hardcore .num-1 { color: #88b4ff; text-shadow: 0 0 12px rgba(136, 180, 255, 0.7); }
+        .hardcore .num-2 { color: #88ffbf; text-shadow: 0 0 12px rgba(136, 255, 191, 0.7); }
+        .hardcore .num-3 { color: #ff88b4; text-shadow: 0 0 12px rgba(255, 136, 180, 0.7); }
+
+        /* Cinematic mode */
+        .cinematic {
+            perspective: 1000px;
+        }
+
+        .cinematic .panel {
+            transform: translateZ(20px);
+        }
+
+        /* Win/lose animations */
+        .win .cell {
+            animation: winGlow 2s infinite alternate;
+        }
+
+        @keyframes winGlow {
+            from { box-shadow: 0 0 5px rgba(100, 255, 150, 0.5); }
+            to { box-shadow: 0 0 20px rgba(100, 255, 150, 0.8); }
+        }
+
+        .lose .cell {
+            animation: loseGlow 1s infinite alternate;
+        }
+
+        @keyframes loseGlow {
+            from { box-shadow: 0 0 5px rgba(255, 100, 100, 0.5); }
+            to { box-shadow: 0 0 20px rgba(255, 100, 100, 0.8); }
+        }
+        
+        /* Additional visual effects */
+        .glow-effect {
+            position: absolute;
+            pointer-events: none;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(100, 150, 255, 0.4), transparent 70%);
+            filter: blur(10px);
+            z-index: 5;
+        }
+        
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.4), transparent 70%);
+            transform: scale(0);
+            animation: ripple 0.6s linear;
+            pointer-events: none;
+        }
+        
+        @keyframes ripple {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+        
+        /* Depth of field effect */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, 
+                rgba(0, 0, 0, 0) 0%, 
+                rgba(0, 0, 0, 0) 60%, 
+                rgba(0, 0, 0, 0.3) 100%);
+            pointer-events: none;
+            z-index: 100;
+        }
+        
+        /* Chromatic aberration effect for glow */
+        .chromatic {
+            position: relative;
+        }
+        
+        .chromatic::before,
+        .chromatic::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+        
+        .chromatic::before {
+            left: 2px;
+            filter: blur(2px);
+            color: rgba(255, 100, 100, 0.6);
+        }
+        
+        .chromatic::after {
+            left: -2px;
+            filter: blur(2px);
+            color: rgba(100, 100, 255, 0.6);
+        }
+        
+        /* Adaptive UI based on user activity */
+        body.idle {
+            background: linear-gradient(135deg, #080c20, #0f1430, #0a1025);
+        }
+        
+        body.idle .cell {
+            box-shadow: 
+                inset 2px 2px 6px rgba(0, 5, 15, 0.6),
+                inset -2px -2px 6px rgba(20, 40, 100, 0.1),
+                0 2px 6px rgba(0, 0, 0, 0.2);
+        }
+        
+        body.active-gameplay .cell {
+            box-shadow: 
+                inset 2px 2px 8px rgba(0, 5, 20, 0.8),
+                inset -2px -2px 8px rgba(30, 60, 150, 0.2),
+                0 0 15px rgba(100, 150, 255, 0.4);
+        }
+        
+        body.active-gameplay .btn:hover {
+            box-shadow: 
+                0 6px 20px rgba(0, 10, 40, 0.4),
+                0 0 35px rgba(100, 150, 255, 0.6);
+        }
+        
+        /* Bloom effect */
+        .bloom {
+            filter: brightness(1.1) contrast(1.1) saturate(1.2);
+        }
+        
+        /* Micro-blinks */
+        .micro-blink {
+            animation: microBlink 3s infinite alternate;
+        }
+        
+        @keyframes microBlink {
+            0%, 95%, 100% { opacity: 1; }
+            97% { opacity: 0.8; }
+        }
+        
+        /* Energy lines in background */
+        .energy-line {
+            position: fixed;
+            background: linear-gradient(90deg, transparent, rgba(100, 150, 255, 0.1), transparent);
+            height: 1px;
+            width: 100%;
+            z-index: 0;
+        }
+        
+        /* Perlin noise texture effect */
+        .perlin {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(100, 150, 255, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 80% 70%, rgba(150, 100, 255, 0.05) 0%, transparent 40%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Responsive design */
+        @media (max-width: 600px) {
+            #game-board {
+                grid-template-columns: repeat(10, 1fr);
+                gap: 2px;
+            }
+            
+            .cell {
+                width: 30px;
+                height: 30px;
+                font-size: 1rem;
+            }
+            
+            h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="perlin"></div>
+    <div id="particles"></div>
+    
+    <div class="container">
+        <h1 class="chromatic" data-text="Sweeper - Neon Pearl Ultra Edition">Sweeper - Neon Pearl Ultra Edition</h1>
+        
+        <div class="panel">
+            <div class="mode-selector">
+                <button class="btn mode-btn active" data-mode="normal">NORMAL</button>
+                <button class="btn mode-btn" data-mode="zen">ZEN</button>
+                <button class="btn mode-btn" data-mode="hardcore">HARDCORE</button>
+                <button class="btn mode-btn" data-mode="cinematic">CINEMATIC</button>
+                <button class="btn mode-btn" data-mode="ultra">ULTRA+</button>
+            </div>
+            
+            <div class="status" id="status">Ready to play!</div>
+            
+            <div id="game-board"></div>
+            
+            <div class="controls">
+                <button class="btn" id="new-game">New Game</button>
+                <button class="btn" id="sound-toggle">🔊 Sound</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Game configuration
+            const config = {
+                rows: 10,
+                cols: 10,
+                mines: 15,
+                mode: 'normal',
+                soundEnabled: true,
+                gameStarted: false,
+                gameOver: false,
+                flags: 0
+            };
+
+            // Game state
+            const gameState = {
+                board: [],
+                minePositions: new Set(),
+                revealed: 0,
+                totalCells: 0
+            };
+
+            // DOM elements
+            const gameBoard = document.getElementById('game-board');
+            const statusDisplay = document.getElementById('status');
+            const newGameBtn = document.getElementById('new-game');
+            const soundToggleBtn = document.getElementById('sound-toggle');
+            const modeButtons = document.querySelectorAll('.mode-btn');
+            const body = document.body;
+
+            // Initialize particles
+            function initParticles() {
+                const particlesContainer = document.getElementById('particles');
+                particlesContainer.innerHTML = '';
+                
+                for (let i = 0; i < 50; i++) {
+                    const particle = document.createElement('div');
+                    particle.classList.add('particle');
+                    
+                    // Random position and size
+                    const size = Math.random() * 3 + 1;
+                    particle.style.width = `${size}px`;
+                    particle.style.height = `${size}px`;
+                    particle.style.left = `${Math.random() * 100}%`;
+                    particle.style.top = `${Math.random() * 100}%`;
+                    
+                    // Random animation
+                    particle.style.animation = `float ${Math.random() * 20 + 10}s infinite linear`;
+                    particle.style.opacity = Math.random() * 0.5 + 0.1;
+                    
+                    particlesContainer.appendChild(particle);
+                }
+                
+                // Add CSS for floating animation
+                const style = document.createElement('style');
+                style.textContent = `
+                    @keyframes float {
+                        0% { transform: translate(0, 0) rotate(0deg); }
+                        25% { transform: translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) rotate(90deg); }
+                        50% { transform: translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) rotate(180deg); }
+                        75% { transform: translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) rotate(270deg); }
+                        100% { transform: translate(0, 0) rotate(360deg); }
+                    }
+                `;
+                document.head.appendChild(style);
+            }
+
+            // Initialize game board
+            function initBoard() {
+                gameBoard.innerHTML = '';
+                gameState.board = [];
+                gameState.minePositions = new Set();
+                gameState.revealed = 0;
+                config.gameStarted = false;
+                config.gameOver = false;
+                
+                // Create board grid
+                for (let row = 0; row < config.rows; row++) {
+                    const rowArray = [];
+                    for (let col = 0; col < config.cols; col++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'cell';
+                        cell.dataset.row = row;
+                        cell.dataset.col = col;
+                        
+                        // Add event listeners
+                        cell.addEventListener('click', () => handleCellClick(row, col));
+                        cell.addEventListener('contextmenu', (e) => {
+                            e.preventDefault();
+                            handleRightClick(row, col);
+                        });
+                        
+                        gameBoard.appendChild(cell);
+                        rowArray.push({
+                            isMine: false,
+                            isRevealed: false,
+                            isFlagged: false,
+                            neighborMines: 0,
+                            element: cell
+                        });
+                    }
+                    gameState.board.push(rowArray);
+                }
+                
+                gameState.totalCells = config.rows * config.cols;
+                statusDisplay.textContent = 'Ready to play!';
+                body.classList.remove('win', 'lose');
+            }
+
+            // Place mines randomly (after first click to ensure first click is safe)
+            function placeMines(firstRow, firstCol) {
+                const positions = [];
+                
+                // Generate all possible positions except first click
+                for (let row = 0; row < config.rows; row++) {
+                    for (let col = 0; col < config.cols; col++) {
+                        if (!(row === firstRow && col === firstCol)) {
+                            positions.push({row, col});
+                        }
+                    }
+                }
+                
+                // Shuffle positions and select mine positions
+                for (let i = positions.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [positions[i], positions[j]] = [positions[j], positions[i]];
+                }
+                
+                // Place mines
+                for (let i = 0; i < config.mines; i++) {
+                    const pos = positions[i];
+                    gameState.board[pos.row][pos.col].isMine = true;
+                    gameState.minePositions.add(`${pos.row},${pos.col}`);
+                }
+                
+                // Calculate neighbor mines
+                calculateNeighborMines();
+            }
+
+            // Calculate number of neighboring mines for each cell
+            function calculateNeighborMines() {
+                for (let row = 0; row < config.rows; row++) {
+                    for (let col = 0; col < config.cols; col++) {
+                        if (!gameState.board[row][col].isMine) {
+                            let count = 0;
+                            
+                            // Check all 8 neighbors
+                            for (let r = Math.max(0, row - 1); r <= Math.min(config.rows - 1, row + 1); r++) {
+                                for (let c = Math.max(0, col - 1); c <= Math.min(config.cols - 1, col + 1); c++) {
+                                    if (gameState.board[r][c].isMine) {
+                                        count++;
+                                    }
+                                }
+                            }
+                            
+                            gameState.board[row][col].neighborMines = count;
+                        }
+                    }
+                }
+            }
+
+            // Create ripple effect
+            function createRipple(x, y) {
+                const ripple = document.createElement('div');
+                ripple.className = 'ripple';
+                ripple.style.left = `${x}px`;
+                ripple.style.top = `${y}px`;
+                ripple.style.width = '20px';
+                ripple.style.height = '20px';
+                document.body.appendChild(ripple);
+                
+                setTimeout(() => {
+                    ripple.remove();
+                }, 600);
+            }
+            
+            // Handle cell click
+            function handleCellClick(row, col) {
+                const cell = gameState.board[row][col];
+                
+                if (config.gameOver || cell.isRevealed || cell.isFlagged) return;
+                
+                // Create ripple effect at cell position
+                const rect = cell.element.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top + rect.height / 2;
+                createRipple(x, y);
+                
+                // Place mines after first click (to ensure first click is safe)
+                if (!config.gameStarted) {
+                    placeMines(row, col);
+                    config.gameStarted = true;
+                }
+                
+                revealCell(row, col);
+            }
+
+            // Reveal a cell
+            function revealCell(row, col) {
+                const cell = gameState.board[row][col];
+                
+                if (cell.isRevealed || cell.isFlagged) return;
+                
+                cell.isRevealed = true;
+                cell.element.classList.add('revealed');
+                gameState.revealed++;
+                
+                if (cell.isMine) {
+                    // Game over - reveal all mines and highlight the clicked mine
+                    cell.element.classList.add('mine');
+                    revealAllMines();
+                    config.gameOver = true;
+                    statusDisplay.textContent = 'Game Over! 💥';
+                    body.classList.add('lose');
+                    return;
+                }
+                
+                // Show number if there are neighboring mines
+                if (cell.neighborMines > 0) {
+                    cell.element.textContent = cell.neighborMines;
+                    cell.element.classList.add(`num-${cell.neighborMines}`);
+                } else {
+                    // Reveal adjacent cells if no neighboring mines (flood fill)
+                    for (let r = Math.max(0, row - 1); r <= Math.min(config.rows - 1, row + 1); r++) {
+                        for (let c = Math.max(0, col - 1); c <= Math.min(config.cols - 1, col + 1); c++) {
+                            if (!gameState.board[r][c].isRevealed) {
+                                revealCell(r, c);
+                            }
+                        }
+                    }
+                }
+                
+                // Check for win
+                checkWin();
+            }
+
+            // Reveal all mines (for game over)
+            function revealAllMines() {
+                for (let row = 0; row < config.rows; row++) {
+                    for (let col = 0; col < config.cols; col++) {
+                        const cell = gameState.board[row][col];
+                        if (cell.isMine) {
+                            if (!cell.isFlagged) {
+                                cell.element.classList.add('mine');
+                            }
+                        } else if (cell.isFlagged) {
+                            // Show incorrectly flagged cells
+                            cell.element.textContent = '❌';
+                        }
+                    }
+                }
+            }
+
+            // Handle right click (flag)
+            function handleRightClick(row, col) {
+                if (config.gameOver) return;
+                
+                const cell = gameState.board[row][col];
+                
+                if (cell.isRevealed) return;
+                
+                if (!cell.isFlagged) {
+                    // Place flag
+                    cell.isFlagged = true;
+                    cell.element.classList.add('flagged');
+                    config.flags++;
+                } else {
+                    // Remove flag
+                    cell.isFlagged = false;
+                    cell.element.classList.remove('flagged');
+                    config.flags--;
+                }
+                
+                statusDisplay.textContent = `Flags: ${config.flags}/${config.mines}`;
+            }
+
+            // Check for win condition
+            function checkWin() {
+                const totalSafeCells = gameState.totalCells - config.mines;
+                
+                if (gameState.revealed === totalSafeCells) {
+                    config.gameOver = true;
+                    statusDisplay.textContent = 'You Win! 🏆';
+                    body.classList.add('win');
+                    
+                    // Flag all remaining mines
+                    for (let row = 0; row < config.rows; row++) {
+                        for (let col = 0; col < config.cols; col++) {
+                            if (gameState.board[row][col].isMine && !gameState.board[row][col].isFlagged) {
+                                gameState.board[row][col].isFlagged = true;
+                                gameState.board[row][col].element.classList.add('flagged');
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Change game mode
+            function setMode(mode) {
+                config.mode = mode;
+                
+                // Update UI
+                body.className = mode;
+                modeButtons.forEach(btn => {
+                    if (btn.dataset.mode === mode) {
+                        btn.classList.add('active');
+                    } else {
+                        btn.classList.remove('active');
+                    }
+                });
+                
+                // Restart game with new mode
+                initBoard();
+            }
+
+            // Toggle sound
+            function toggleSound() {
+                config.soundEnabled = !config.soundEnabled;
+                soundToggleBtn.textContent = config.soundEnabled ? '🔊 Sound' : '🔇 Sound';
+            }
+
+            // Event listeners
+            newGameBtn.addEventListener('click', initBoard);
+            soundToggleBtn.addEventListener('click', toggleSound);
+            
+            modeButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setMode(btn.dataset.mode);
+                });
+            });
+
+            // Track user activity for adaptive UI
+            let lastClickTime = Date.now();
+            let clickCount = 0;
+            let isIdle = false;
+            
+            // Update UI based on user activity
+            function updateActivityBasedUI() {
+                const now = Date.now();
+                const timeSinceLastClick = now - lastClickTime;
+                
+                // If user has been idle for more than 5 seconds, make visuals softer
+                if (timeSinceLastClick > 5000 && !isIdle) {
+                    isIdle = true;
+                    document.body.classList.add('idle');
+                } else if (timeSinceLastClick < 5000 && isIdle) {
+                    isIdle = false;
+                    document.body.classList.remove('idle');
+                }
+                
+                // Reset click count after 2 seconds of inactivity
+                if (timeSinceLastClick > 2000) {
+                    clickCount = 0;
+                }
+                
+                // Adjust UI based on click frequency
+                if (clickCount > 10) {
+                    // Active gameplay - enhance neon effects
+                    document.body.classList.add('active-gameplay');
+                } else {
+                    document.body.classList.remove('active-gameplay');
+                }
+            }
+            
+            // Set up activity tracking
+            setInterval(updateActivityBasedUI, 1000);
+            
+            // Track clicks for adaptive UI
+            document.addEventListener('click', () => {
+                lastClickTime = Date.now();
+                clickCount++;
+            });
+            
+            // Initialize the game
+            initParticles();
+            initBoard();
+            
+            // Add parallax effect for cinematic mode
+            document.addEventListener('mousemove', (e) => {
+                if (config.mode === 'cinematic') {
+                    const x = (window.innerWidth / 2 - e.pageX) / 50;
+                    const y = (window.innerHeight / 2 - e.pageY) / 50;
+                    
+                    document.querySelectorAll('.panel').forEach(panel => {
+                        panel.style.transform = `translateX(${x}px) translateY(${y}px) translateZ(20px)`;
+                    });
+                }
+                
+                // Move background particles slightly for depth effect
+                const particles = document.querySelectorAll('.particle');
+                particles.forEach(particle => {
+                    const speed = parseFloat(particle.style.animationDuration) / 100;
+                    const xMove = (e.clientX - window.innerWidth / 2) / (200 * speed);
+                    const yMove = (e.clientY - window.innerHeight / 2) / (200 * speed);
+                    
+                    particle.style.transform = `translate(${xMove}px, ${yMove}px)`;
+                });
+            });
+            
+            // Add breathing light effect to background
+            let breathIntensity = 0.5;
+            let breathDirection = 0.005;
+            
+            function updateBreathingBackground() {
+                breathIntensity += breathDirection;
+                
+                if (breathIntensity > 1) {
+                    breathIntensity = 1;
+                    breathDirection = -breathDirection;
+                } else if (breathIntensity < 0.3) {
+                    breathIntensity = 0.3;
+                    breathDirection = -breathDirection;
+                }
+                
+                const r = Math.floor(10 + breathIntensity * 15);
+                const g = Math.floor(15 + breathIntensity * 20);
+                const b = Math.floor(44 + breathIntensity * 30);
+                
+                document.body.style.background = `linear-gradient(135deg, 
+                    rgb(${r}, ${g}, ${b}), 
+                    rgb(${Math.floor(r*1.2)}, ${Math.floor(g*1.1)}, ${Math.floor(b*1.2)}), 
+                    rgb(${Math.floor(r*0.8)}, ${Math.floor(g*0.9)}, ${Math.floor(b*1.1)})`;
+                
+                requestAnimationFrame(updateBreathingBackground);
+            }
+            
+            updateBreathingBackground();
+        });
+    </script>
+</body>
+</html>
